@@ -2,6 +2,20 @@
 
 Goal: one code base and one release with two downloads, the Linux `.deb` and a Windows build. Linux must never break because of Windows work. Everything here happens on the `windows` branch until Windows runs well, then it is merged into `main` for 0.2.0.
 
+## Start here (new Claude Code session on Windows)
+
+State: the `windows` branch contains everything up to release 0.1.18 plus the Windows preparation below. CI builds and tests it on Linux and on a Windows runner, both green. It has **never been run on a real Windows device**, that is the next step.
+
+1. Read `CLAUDE.md` first: language, privacy and commit rules apply here too. Before the first commit, check that the repo-local identity is set (`git config user.email` must be `graphit@users.noreply.github.com`).
+2. Build environment: GTK, poppler and Rust live in MSYS2 (`C:\msys64`, UCRT64). Claude Code's Bash tool runs Git Bash, which does not have them. Run build commands through MSYS2, for example:
+   ```sh
+   MSYSTEM=UCRT64 CHERE_INVOKING=1 /c/msys64/usr/bin/bash -lc 'cargo build --release'
+   ```
+   `CHERE_INVOKING=1` keeps the current folder. This setup is untested; if it fails, ask the maintainer to build in the "MSYS2 UCRT64" window and paste the output.
+3. Work through "To test on the Windows device" with the maintainer, pen first. Ask before larger changes.
+4. Keep `main` and `windows` in sync: Linux releases happen on `main`. Merge `main` into `windows` regularly, never the other way round until 0.2.0.
+5. For 0.2.0: merge `windows` into `main`, then release with both downloads (`.deb` and the Windows zip or installer).
+
 ## Done on Linux
 
 - `src/platform.rs`: helper processes start without a console window on Windows (`platform::command`), and processes are killed with `taskkill /T` instead of `kill`.
