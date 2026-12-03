@@ -117,6 +117,27 @@ impl Canvas {
         Some((p.width, p.height))
     }
 
+    /// Rechteck aus Seitenanteilen [x0,y0,x1,y1], in beiden möglichen Lesarten: zuerst bezogen
+    /// auf die Seite der Notiz (Geometrie-Datei, Seitenbild), dann, falls in die PDF-Seite Platz
+    /// eingefügt oder sie verlängert wurde, bezogen auf die Original-PDF-Seite (pdftotext).
+    /// Ohne diese zweite Lesart läge alles unter einer Lücke um deren Höhe zu weit oben.
+    pub fn area_guesses(&self, page: usize, a: [f64; 4]) -> Vec<Rect> {
+        let st = self.st();
+        let Some(p) = st.doc.pages.get(page) else { return Vec::new() };
+        let p = p.borrow();
+        let (w, h) = (p.width, p.height);
+        let mut out = vec![Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h)];
+        let pdf_h = st
+            .doc
+            .page_pdf(&p)
+            .and_then(|pdf| crate::render::with_pdf(&pdf, |d| d.page(p.bg.pdf_index() as i32).map(|pg| pg.size().1)).flatten());
+        if let Some(ph) = pdf_h.filter(|ph| (h - ph).abs() > 1.0) {
+            let (y0, y1) = (p.bg.pdf_to_display(a[1] * ph), p.bg.pdf_to_display(a[3] * ph));
+            out.push(Rect::new(a[0] * w, y0, a[2] * w, y1.max(y0 + (a[3] - a[1]) * ph)));
+        }
+        out
+    }
+
     pub fn page_count(&self) -> usize {
         self.st().doc.pages.len()
     }
@@ -163,14 +184,15 @@ impl Canvas {
     }
 
     /// Wie `find_text`, aber nur auf dieser einen Seite.
-    pub fn find_on_page(&self, query: &str, page: usize, near: Option<Rect>) -> Option<Vec<Rect>> {
+    pub fn find_on_page(&self, query: &str, page: usize, near: &[Rect]) -> Option<Vec<Rect>> {
         let mut st = self.st();
         Self::hits_on_page(&mut st, query, page, near)
     }
 
     /// Alle Fundstellen auf einer Seite, aus dem PDF und aus Textobjekten. Von mehreren gewinnt
-    /// die nächste an `near`, ohne Angabe die erste: kurze Suchtexte wie "ki" kommen oft mehrfach vor.
-    fn hits_on_page(st: &mut State, query: &str, page: usize, near: Option<Rect>) -> Option<Vec<Rect>> {
+    /// die nächste an einer der Schätzungen `near`, ohne Angabe die erste: kurze Suchtexte wie "ki"
+    /// kommen oft mehrfach vor.
+    fn hits_on_page(st: &mut State, query: &str, page: usize, near: &[Rect]) -> Option<Vec<Rect>> {
         let q = query.to_lowercase();
         let bg = st.doc.pages.get(page)?.borrow().bg.clone();
         let mut hits: Vec<Vec<Rect>> = st
@@ -185,9 +207,12 @@ impl Canvas {
             Item::Text(t) if t.text.to_lowercase().contains(&q) => Some(vec![t.bbox()]),
             _ => None,
         }));
-        let Some(near) = near else { return hits.into_iter().next() };
-        let centre = near.center();
-        let dist = |lines: &Vec<Rect>| lines.iter().copied().reduce(|a, b| a.union(&b)).map_or(f64::INFINITY, |r| r.center().dist(centre));
+        if near.is_empty() {
+            return hits.into_iter().next();
+        }
+        let dist = |lines: &Vec<Rect>| {
+            lines.iter().copied().reduce(|a, b| a.union(&b)).map_or(f64::INFINITY, |r| near.iter().map(|n| r.center().dist(n.center())).fold(f64::INFINITY, f64::min))
+        };
         hits.into_iter().min_by(|a, b| dist(a).total_cmp(&dist(b)))
     }
 
@@ -226,12 +251,12 @@ impl Canvas {
     /// Text im PDF oder in Textobjekten suchen, zuerst auf Seite `hint`, dann auf den
     /// übrigen. Auf `hint` gewinnt die Fundstelle am nächsten an `near`. Liefert Seite und
     /// Rechtecke je Zeile.
-    pub fn find_text(&self, query: &str, hint: usize, near: Option<Rect>) -> Option<(usize, Vec<Rect>)> {
+    pub fn find_text(&self, query: &str, hint: usize, near: &[Rect]) -> Option<(usize, Vec<Rect>)> {
         let mut st = self.st();
         let n = st.doc.pages.len();
         let hint = hint.min(n.saturating_sub(1));
         for i in std::iter::once(hint).chain((0..n).filter(|i| *i != hint)) {
-            if let Some(hit) = Self::hits_on_page(&mut st, query, i, near.filter(|_| i == hint)) {
+            if let Some(hit) = Self::hits_on_page(&mut st, query, i, if i == hint { near } else { &[] }) {
                 return Some((i, hit));
             }
         }

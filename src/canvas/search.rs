@@ -92,10 +92,43 @@ impl Canvas {
                         None => top - GAP / 2.0,
                     };
                     st.text_sel = None;
+                    // Zielzeile kurz hervorheben, damit man sieht, wohin der Link zeigt
+                    st.link_goal = None;
+                    if let (Some(y), Some(text)) = (y, st.page_text(i)) {
+                        let page = st.doc.pages[i].clone();
+                        let bg = page.borrow().bg.clone();
+                        if let Some(line) = text.line_at(y) {
+                            st.link_goal = Some((page, to_display(&bg, &line), Instant::now()));
+                        }
+                    }
                 }
+                self.start_goal_fade();
                 self.changed();
             }
         }
+    }
+
+    /// Deckkraft der Zielmarke: kurz voll, dann ausblenden.
+    fn goal_alpha(since: Instant) -> f64 {
+        let t = since.elapsed().as_secs_f64();
+        (1.0 - (t - 2.2) / 0.9).clamp(0.0, 1.0)
+    }
+
+    /// Neu zeichnen, bis die Zielmarke weg ist.
+    fn start_goal_fade(&self) {
+        self.add_tick_callback(|c, _| {
+            let alive = c.st().link_goal.as_ref().is_some_and(|g| Canvas::goal_alpha(g.2) > 0.0);
+            if !alive {
+                c.st().link_goal = None;
+            }
+            c.queue_draw();
+            if alive { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+    }
+
+    /// Gibt es eine Stelle, zu der „zurück“ springen kann?
+    pub fn can_link_back(&self) -> bool {
+        !self.st().link_back.is_empty()
     }
 
     /// Zurück an die Stelle vor dem letzten Sprung (Alt+Links wie im PDF-Reader).
@@ -311,6 +344,20 @@ impl Canvas {
                 for r in rs {
                     snap.append_color(&c, &rect(o, &r.expand(1.0)));
                 }
+            }
+        }
+        // Ziel eines Links: Zeile in Akzentfarbe mit Balken am Rand
+        if let Some((page, line, since)) = &st.link_goal {
+            let a = Canvas::goal_alpha(*since);
+            if let (Some(pi), true) = (st.doc.index_of(page), a > 0.0) {
+                let o = st.page_origin(pi);
+                let r = line.expand(2.5);
+                let c = gdk::RGBA::new(1.0, 0.55, 0.0, (0.30 * a) as f32);
+                snap.append_color(&c, &rect(o, &r));
+                let bar = Rect::new(r.x0 - 7.0, r.y0, r.x0 - 3.5, r.y1);
+                snap.append_color(&gdk::RGBA::new(1.0, 0.55, 0.0, a as f32), &rect(o, &bar));
+                let under = Rect::new(r.x0, r.y1 - 1.0, r.x1, r.y1 + 0.5);
+                snap.append_color(&gdk::RGBA::new(1.0, 0.55, 0.0, (0.9 * a) as f32), &rect(o, &under));
             }
         }
         // Textauswahl wie in einem PDF-Reader: blau hinterlegt

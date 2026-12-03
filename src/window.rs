@@ -159,6 +159,7 @@ button.fk-claude-option.fk-claude-wrong { background-color: alpha(#e0523f, .42);
   box-shadow: 0 1px 3px alpha(black, .2), 0 4px 12px alpha(black, .14), 0 0 0 1px alpha(@window_fg_color, .07); }
 .fk-selbar button { min-width: 30px; min-height: 30px; padding: 0 4px; border-radius: 15px; }
 .fk-selbar button.fk-color { min-width: 26px; }
+.fk-selbar button.fk-backbtn { padding: 0 10px 0 6px; }
 .fk-selbar .fk-swatch { min-width: 16px; min-height: 16px; border-radius: 8px; }
 .fk-card { padding: 6px; border-radius: 12px; }
 .fk-card-thumb { border-radius: 6px; background-color: white; box-shadow: 0 1px 3px alpha(black, .25); }

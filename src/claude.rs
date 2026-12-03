@@ -193,12 +193,12 @@ Eine Führung ist die Datei CACHE/fuehrung.json, die du vor dem Ende deiner Antw
 
 Alles außer text ist freiwillig. Die Datei darf auch nur vorschlaege enthalten.
 - zeichen: kreis, markierung, unterstreichen, pfeil, rahmen, fokus (dunkelt alles andere ab, für den einen Punkt, auf den es ankommt).
-- suche trifft exakt und ist immer vorzuziehen; hole den Wortlaut bei PDFs mit pdftotext. bereich nur für Handschrift: [x0,y0,x1,y1] als Anteile der Seite von 0 bis 1; CACHE/striche.json nennt die Schreibzeilen je Seite, daran rastet Graphit ein.
+- suche trifft exakt und ist immer vorzuziehen; hole den Wortlaut aus CACHE/geometrie-<Seite>.json oder bei PDFs mit pdftotext. bereich nur für Handschrift: [x0,y0,x1,y1] als Anteile der Seite von 0 bis 1; CACHE/striche.json nennt die Schreibzeilen je Seite, daran rastet Graphit ein.
 - skizze in Seitenanteilen, für Freikörperbilder, Diagramme, Kurvenverläufe, fehlende Hilfslinien. Der Nutzer kann sie übernehmen.
 - quiz nach einem Kerngedanken, damit der Nutzer aktiv nachdenkt, statt nur zu lesen. frage ist die eigentliche Frage und steht fett über den Optionen, text gibt nur den Zusammenhang. Falsche Optionen sind typische Denkfehler.
 - aufgabe, wenn Selbermachen mehr bringt als Zuschauen. Der Nutzer rechnet auf der Seite und tippt auf Prüfen; dann bekommst du die aktuelle Seite und gibst Rückmeldung, bei Fehlern mit Führung genau auf seine Stelle.
 - tipp statt der Lösung, wenn der Nutzer selbst darauf kommen kann.
-- terme schlüsseln eine Formel auf der Seite auf: Jeder Term bekommt einen farbigen Rahmen und einen Knopf auf der Karte, der seine erklaerung zeigt. Schätze die Lage nie nach Augenmaß, das liegt oft eine halbe Seite daneben. Hole sie aus CACHE/geometrie-<Seite>.json (aktuelle Seite) oder mit pdftotext -bbox -f N -l N; Formeln stehen dort als Zeichenfolgen wie ϵmach, hp oder EA. Gib als suche die Zeichenfolge des Terms genau so an und dazu als bereich ein Rechteck um genau diese Wörter (Seitenanteile, etwas Rand). Graphit rastet am Inhalt ein. Eine Herleitung läuft über mehrere Schritte, je Schritt eine Zeile und ihre terme.
+- terme schlüsseln eine Formel auf der Seite auf: Jeder Term bekommt einen farbigen Rahmen und einen Knopf auf der Karte, der seine erklaerung zeigt. Schätze die Lage nie nach Augenmaß, das liegt oft eine halbe Seite daneben. Hole sie aus CACHE/geometrie-<Seite>.json: Die Dateien liegen für die aktuelle Seite und ihre Nachbarn bereit und zählen Seiten und Höhen wie die Notiz, mit dem Platz, den der Nutzer eingefügt hat. pdftotext -bbox kennt diesen Platz und eingefügte Seiten nicht, nimm es nur für Seiten ohne Geometrie-Datei; Formeln stehen dort als Zeichenfolgen wie ϵmach, hp oder EA. Gib als suche die Zeichenfolge des Terms genau so an und dazu als bereich ein Rechteck um genau diese Wörter (Seitenanteile, etwas Rand). Graphit rastet am Inhalt ein. Eine Herleitung läuft über mehrere Schritte, je Schritt eine Zeile und ihre terme.
 - diagramm, wenn ein Zusammenhang durchs Ausprobieren klarer wird. formel nutzt x, die symbol der regler, + - * / ^, sin cos tan exp ln log sqrt abs, pi, e. y ohne min und max skaliert sich selbst.
 - verbinde, wenn zwei Stellen derselben Seite zusammengehören (Formel und Größe, Annahme und Folge).
 Nimm 2 bis 6 Schritte. Mische die Mittel nach Nutzen, höchstens ein Quiz und eine Aufgabe je Führung, außer der Nutzer will üben. vorschlaege: zwei bis drei sinnvolle nächste Fragen in Ich-Form des Nutzers, gib sie fast immer mit."#;
@@ -3337,7 +3337,10 @@ impl ClaudePanel {
         };
         let cache = cache_dir(&conv.dir);
         let _ = std::fs::create_dir_all(&cache);
-        let words = v.canvas.page_words(current);
+        // Lage der Wörter für die aktuelle Seite und ihre Nachbarn, so wie sie in der Notiz
+        // stehen (mit eingefügtem Platz): Führungen reichen oft ein paar Seiten weiter
+        let near_pages: Vec<(usize, Vec<(String, Rect)>)> =
+            (current.saturating_sub(2)..(current + 6).min(pages.len())).map(|i| (i, v.canvas.page_words(i))).collect();
         let data = data_dir(&conv.dir);
         let whole = conv.exported.borrow().as_ref() != Some(&stand);
         conv.exported.replace(Some(stand));
@@ -3347,7 +3350,11 @@ impl ClaudePanel {
             let _ = gio::spawn_blocking(move || {
                 if let Some(p) = pages.get(current) {
                     let _ = crate::window::export_pages(std::slice::from_ref(p), &cache.join(SEITE_PDF));
-                    place::write_geometry(&cache, current, p, &words);
+                }
+                for (i, words) in &near_pages {
+                    if let Some(p) = pages.get(*i) {
+                        place::write_geometry(&cache, *i, p, words);
+                    }
                 }
                 if whole {
                     index::offer_transcripts(&data, &cache, &pages);
@@ -4127,8 +4134,8 @@ impl ClaudePanel {
         let Some(spec) = &idea.mark else { return };
         let c = &view.canvas;
         let hint = idea.page.unwrap_or_else(|| c.st().current_page()).min(c.page_count().saturating_sub(1));
-        let near = spec.area.zip(c.page_size(hint)).map(|(a, (w, h))| Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h));
-        let (page, rects) = match (spec.find.as_ref().and_then(|q| c.find_text(q, hint, near)), spec.area) {
+        let near = spec.area.map(|a| c.area_guesses(hint, a)).unwrap_or_default();
+        let (page, rects) = match (spec.find.as_ref().and_then(|q| c.find_text(q, hint, &near)), spec.area) {
             (Some(hit), _) => hit,
             (None, Some(a)) => {
                 let Some((w, h)) = c.page_size(hint) else { return };
@@ -4510,8 +4517,8 @@ impl ClaudePanel {
         let mut index = vec![None; step.marks.len()];
         for (k, m) in step.marks.iter().enumerate() {
             // mit Bereich gewinnt die Fundstelle darin, nicht die erste auf der Seite
-            let near = m.area.zip(c.page_size(hint)).map(|(a, (w, h))| Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h));
-            let rects = match (m.find.as_ref().and_then(|q| c.find_text(q, hint, near)), m.area) {
+            let near = m.area.map(|a| c.area_guesses(hint, a)).unwrap_or_default();
+            let rects = match (m.find.as_ref().and_then(|q| c.find_text(q, hint, &near)), m.area) {
                 (Some((p, r)), _) if *page.get_or_insert(p) == p => r,
                 (_, Some(a)) => {
                     let p = *page.get_or_insert(hint);
@@ -4536,13 +4543,20 @@ impl ClaudePanel {
             // allen Termen eines Schritts meist gleich daneben
             let mut guessed: Vec<(usize, Rect, Option<Rect>)> = Vec::new();
             for (k, t) in step.terms.iter().enumerate() {
-                let near = t.area.map(|a| Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h));
-                match (t.find.as_ref().and_then(|q| c.find_on_page(q, page, near)), t.area) {
+                let near = t.area.map(|a| c.area_guesses(page, a)).unwrap_or_default();
+                match (t.find.as_ref().and_then(|q| c.find_on_page(q, page, &near)), t.area) {
                     (Some(r), _) if !r.is_empty() => found.push((k, r.iter().skip(1).fold(r[0], |a, b| a.union(b)))),
                     (_, Some(a)) => {
-                        let guess = Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h);
-                        // "hp" steckt auch in "with p…": gesucht wird erst ab drei Zeichen
-                        let hit = formula_glyphs(&t.name).and_then(|q| c.find_near(&q, page, guess, &anchors, 0.25));
+                        // "hp" steckt auch in "with p…": gesucht wird erst ab drei Zeichen. Von den
+                        // Lesarten des Bereichs gilt die, bei der das Stück am nächsten liegt
+                        let glyphs = formula_glyphs(&t.name);
+                        let tries: Vec<(Rect, Option<Rect>)> = c
+                            .area_guesses(page, a)
+                            .into_iter()
+                            .map(|g| (g, glyphs.as_ref().and_then(|q| c.find_near(q, page, g, &anchors, 0.25))))
+                            .collect();
+                        let off = |(g, hit): &(Rect, Option<Rect>)| hit.map_or(f64::INFINITY, |r| r.center().dist(g.center()));
+                        let (guess, hit) = tries.iter().copied().min_by(|x, y| off(x).total_cmp(&off(y))).unwrap_or((Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h), None));
                         // die übrigen Stücke des Terms stehen gleich daneben: mit in den Rahmen
                         let hit = hit.map(|r| {
                             let close = |q: &String| c.find_beside(q, page, r, 90.0);

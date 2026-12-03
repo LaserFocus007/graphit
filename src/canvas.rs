@@ -437,6 +437,8 @@ pub struct State {
     over_link: bool,
     /// Verknüpfung unter der Maus beim Aufsetzen und wo: ein Klick ohne Ziehen folgt ihr
     link_press: Option<(crate::pdftext::LinkTarget, (f64, f64))>,
+    /// Zielzeile des letzten Sprungs über eine Verknüpfung, blendet nach kurzer Zeit aus
+    link_goal: Option<(PageRef, Rect, Instant)>,
     /// Lesepositionen vor Sprüngen über Verknüpfungen, für „zurück“
     link_back: Vec<f64>,
     /// Suchtreffer: (Seiten-ID, Rechtecke in Seitenkoordinaten)
@@ -506,6 +508,7 @@ impl State {
             over_link: false,
             link_press: None,
             link_back: Vec::new(),
+            link_goal: None,
             search: Vec::new(),
             guide: None,
             search_idx: 0,

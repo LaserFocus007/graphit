@@ -45,6 +45,25 @@ impl PageText {
         !self.chars[i].is_whitespace() && self.rects[i].width() > 0.01
     }
 
+    /// Die Textzeile, die an einer Sprungmarke bei Höhe `y` (von oben) beginnt: die erste Zeile
+    /// darunter, mit allen Zeichen, die in Leserichtung zu ihr gehören.
+    pub fn line_at(&self, y: f64) -> Option<Rect> {
+        let first = (0..self.chars.len())
+            .filter(|&i| self.is_glyph(i) && self.rects[i].y0 >= y - 6.0 && self.rects[i].y0 <= y + 90.0)
+            .min_by(|&a, &b| self.rects[a].y0.total_cmp(&self.rects[b].y0).then(self.rects[a].x0.total_cmp(&self.rects[b].x0)))?;
+        let h = self.rects[first].height().max(1.0);
+        let same = |i: usize| self.is_glyph(i) && (self.rects[i].center().y - self.rects[first].center().y).abs() < h * 0.5;
+        let (mut a, mut b) = (first, first);
+        // Leserichtung: nur zusammenhängende Zeichen derselben Zeile, Leerzeichen überspringen
+        while a > 0 && (same(a - 1) || self.chars[a - 1].is_whitespace()) {
+            a -= 1;
+        }
+        while b + 1 < self.chars.len() && (same(b + 1) || self.chars[b + 1].is_whitespace()) {
+            b += 1;
+        }
+        self.line_rects(a, b).into_iter().find(|r| (r.center().y - self.rects[first].center().y).abs() < h)
+    }
+
     /// Index des Zeichens, das am nächsten an `p` liegt (bevorzugt in derselben Zeile).
     pub fn nearest(&self, p: Pt) -> Option<(usize, f64)> {
         (0..self.chars.len())
