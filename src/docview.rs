@@ -18,6 +18,8 @@ pub struct DocView {
     text_view: gtk::TextView,
     text_css: gtk::CssProvider,
     sel_bar: gtk::Box,
+    /// Knopf „Zurück“ nach einem Sprung über eine PDF-Verknüpfung
+    back_rev: gtk::Revealer,
     /// Autosave: zuletzt gesehener und zuletzt gesicherter Änderungsstand
     pub autosave_serial: Cell<u64>,
     pub autosaved_serial: Cell<u64>,
@@ -103,6 +105,26 @@ impl DocView {
         sel_bar.set_visible(false);
         root.add_overlay(&sel_bar);
 
+        // Zurück zur Stelle vor dem Sprung über eine Verknüpfung
+        let back_rev = gtk::Revealer::new();
+        back_rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+        back_rev.set_halign(gtk::Align::Start);
+        back_rev.set_valign(gtk::Align::Start);
+        back_rev.set_margin_start(18);
+        back_rev.set_margin_top(10);
+        let back = gtk::Button::new();
+        let back_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        back_row.append(&gtk::Image::from_icon_name("go-previous-symbolic"));
+        back_row.append(&gtk::Label::new(Some(crate::i18n::tl("Zurück"))));
+        back.set_child(Some(&back_row));
+        back.add_css_class("fk-backbtn");
+        back.set_tooltip_text(Some(crate::i18n::tl("Zurück an die Stelle vor dem Sprung (Alt+Links)")));
+        let back_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        back_box.add_css_class("fk-selbar");
+        back_box.append(&back);
+        back_rev.set_child(Some(&back_box));
+        root.add_overlay(&back_rev);
+
         // Suchleiste (Strg+F)
         let search_rev = gtk::Revealer::new();
         search_rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
@@ -142,6 +164,7 @@ impl DocView {
             text_view,
             text_css,
             sel_bar,
+            back_rev,
             autosave_serial: Cell::new(0),
             autosaved_serial: Cell::new(0),
             autosaving: Cell::new(false),
@@ -198,6 +221,12 @@ impl DocView {
         close.connect_clicked(move |_| {
             if let Some(v) = w.upgrade() {
                 v.hide_search();
+            }
+        });
+        let w = Rc::downgrade(&v);
+        back.connect_clicked(move |_| {
+            if let Some(v) = w.upgrade() {
+                v.canvas.link_back();
             }
         });
         let w = Rc::downgrade(&v);
@@ -331,6 +360,7 @@ impl DocView {
 
     /// Text-Editor und Auswahlleiste an die aktuelle Position im Canvas setzen.
     pub fn refresh_overlays(&self) {
+        self.back_rev.set_reveal_child(self.canvas.can_link_back());
         match self.canvas.text_edit_info() {
             Some((x, y, px, color, font, initial)) => {
                 let tv = &self.text_view;

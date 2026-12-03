@@ -393,6 +393,7 @@ static EN: &[(&str, &str)] = &[
     ("Ziehen ändert die Höhe", "Drag to change the height"),
     ("Zuletzt geöffnet", "Recently opened"),
     ("Zurück", "Back"),
+    ("Zurück an die Stelle vor dem Sprung (Alt+Links)", "Back to where you were (Alt+Left)"),
     ("Zweites Dokument daneben lesen (F8)", "Read a second document alongside (F8)"),
     ("\nMelde dich im Terminal neu an: claude", "\nSign in again in the terminal: claude"),
     ("kräftig", "strong"),

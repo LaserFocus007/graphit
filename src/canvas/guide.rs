@@ -117,6 +117,27 @@ impl Canvas {
         Some((p.width, p.height))
     }
 
+    /// Rechteck aus Seitenanteilen [x0,y0,x1,y1], in beiden möglichen Lesarten: zuerst bezogen
+    /// auf die Seite der Notiz (Geometrie-Datei, Seitenbild), dann, falls in die PDF-Seite Platz
+    /// eingefügt oder sie verlängert wurde, bezogen auf die Original-PDF-Seite (pdftotext).
+    /// Ohne diese zweite Lesart läge alles unter einer Lücke um deren Höhe zu weit oben.
+    pub fn area_guesses(&self, page: usize, a: [f64; 4]) -> Vec<Rect> {
+        let st = self.st();
+        let Some(p) = st.doc.pages.get(page) else { return Vec::new() };
+        let p = p.borrow();
+        let (w, h) = (p.width, p.height);
+        let mut out = vec![Rect::new(a[0] * w, a[1] * h, a[2] * w, a[3] * h)];
+        let pdf_h = st
+            .doc
+            .page_pdf(&p)
+            .and_then(|pdf| crate::render::with_pdf(&pdf, |d| d.page(p.bg.pdf_index() as i32).map(|pg| pg.size().1)).flatten());
+        if let Some(ph) = pdf_h.filter(|ph| (h - ph).abs() > 1.0) {
+            let (y0, y1) = (p.bg.pdf_to_display(a[1] * ph), p.bg.pdf_to_display(a[3] * ph));
+            out.push(Rect::new(a[0] * w, y0, a[2] * w, y1.max(y0 + (a[3] - a[1]) * ph)));
+        }
+        out
+    }
+
     pub fn page_count(&self) -> usize {
         self.st().doc.pages.len()
     }
@@ -163,14 +184,15 @@ impl Canvas {
     }
 
     /// Wie `find_text`, aber nur auf dieser einen Seite.
-    pub fn find_on_page(&self, query: &str, page: usize, near: Option<Rect>) -> Option<Vec<Rect>> {
+    pub fn find_on_page(&self, query: &str, page: usize, near: &[Rect]) -> Option<Vec<Rect>> {
         let mut st = self.st();
         Self::hits_on_page(&mut st, query, page, near)
     }
 
     /// Alle Fundstellen auf einer Seite, aus dem PDF und aus Textobjekten. Von mehreren gewinnt
-    /// die nächste an `near`, ohne Angabe die erste: kurze Suchtexte wie "ki" kommen oft mehrfach vor.
-    fn hits_on_page(st: &mut State, query: &str, page: usize, near: Option<Rect>) -> Option<Vec<Rect>> {
+    /// die nächste an einer der Schätzungen `near`, ohne Angabe die erste: kurze Suchtexte wie "ki"
+    /// kommen oft mehrfach vor.
+    fn hits_on_page(st: &mut State, query: &str, page: usize, near: &[Rect]) -> Option<Vec<Rect>> {
         let q = query.to_lowercase();
         let bg = st.doc.pages.get(page)?.borrow().bg.clone();
         let mut hits: Vec<Vec<Rect>> = st
@@ -185,9 +207,12 @@ impl Canvas {
             Item::Text(t) if t.text.to_lowercase().contains(&q) => Some(vec![t.bbox()]),
             _ => None,
         }));
-        let Some(near) = near else { return hits.into_iter().next() };
-        let centre = near.center();
-        let dist = |lines: &Vec<Rect>| lines.iter().copied().reduce(|a, b| a.union(&b)).map_or(f64::INFINITY, |r| r.center().dist(centre));
+        if near.is_empty() {
+            return hits.into_iter().next();
+        }
+        let dist = |lines: &Vec<Rect>| {
+            lines.iter().copied().reduce(|a, b| a.union(&b)).map_or(f64::INFINITY, |r| near.iter().map(|n| r.center().dist(n.center())).fold(f64::INFINITY, f64::min))
+        };
         hits.into_iter().min_by(|a, b| dist(a).total_cmp(&dist(b)))
     }
 
@@ -226,12 +251,12 @@ impl Canvas {
     /// Text im PDF oder in Textobjekten suchen, zuerst auf Seite `hint`, dann auf den
     /// übrigen. Auf `hint` gewinnt die Fundstelle am nächsten an `near`. Liefert Seite und
     /// Rechtecke je Zeile.
-    pub fn find_text(&self, query: &str, hint: usize, near: Option<Rect>) -> Option<(usize, Vec<Rect>)> {
+    pub fn find_text(&self, query: &str, hint: usize, near: &[Rect]) -> Option<(usize, Vec<Rect>)> {
         let mut st = self.st();
         let n = st.doc.pages.len();
         let hint = hint.min(n.saturating_sub(1));
         for i in std::iter::once(hint).chain((0..n).filter(|i| *i != hint)) {
-            if let Some(hit) = Self::hits_on_page(&mut st, query, i, near.filter(|_| i == hint)) {
+            if let Some(hit) = Self::hits_on_page(&mut st, query, i, if i == hint { near } else { &[] }) {
                 return Some((i, hit));
             }
         }
@@ -475,29 +500,93 @@ impl Canvas {
                     continue;
                 }
                 if let (Some(t), Some(r)) = (&m.label, all) {
-                    self.draw_label(snap, t, *r);
+                    self.draw_label(snap, &st.labels, t, *r);
                 }
             }
         }
     }
 
-    /// Kleines Schild über der Stelle.
-    fn draw_label(&self, snap: &gtk::Snapshot, text: &str, r: Rect) {
-        let layout = self.create_pango_layout(Some(text));
+    /// Kleines Schild über der Stelle. `$…$` im Text wird als Formel gesetzt, bis sie fertig
+    /// ist (oder wenn sie sich nicht setzen lässt) steht der Quelltext da.
+    fn draw_label(&self, snap: &gtk::Snapshot, engine: &Rc<crate::latex::Engine>, text: &str, r: Rect) {
+        const MATH: f64 = 0.92;
+        enum Piece {
+            Text(gtk::pango::Layout),
+            Math(crate::latex::Formula),
+        }
         let mut font = gtk::pango::FontDescription::new();
         font.set_size(10 * gtk::pango::SCALE);
         font.set_weight(gtk::pango::Weight::Bold);
-        layout.set_font_description(Some(&font));
-        let (w, h) = layout.pixel_size();
+        let layout = |s: &str| {
+            let l = self.create_pango_layout(Some(s));
+            l.set_font_description(Some(&font));
+            l
+        };
+        // gerade Anzahl `$`: abwechselnd Text und Formel, sonst alles als Text
+        let parts: Vec<&str> = text.split('$').collect();
+        let mathy = parts.len() % 2 == 1 && parts.len() > 1;
+        let mut pieces: Vec<Piece> = Vec::new();
+        for (k, part) in parts.iter().enumerate() {
+            if part.is_empty() {
+                continue;
+            }
+            if mathy && k % 2 == 1 {
+                match engine.get(part, false) {
+                    Some(f) => pieces.push(Piece::Math(f)),
+                    None => pieces.push(Piece::Text(layout(part))),
+                }
+            } else {
+                pieces.push(Piece::Text(layout(if mathy { part } else { text })));
+                if !mathy {
+                    break;
+                }
+            }
+        }
+        // Maße: Breite, Höhe über und unter der gemeinsamen Grundlinie
+        let (mut w, mut above, mut below) = (0.0f64, 0.0f64, 0.0f64);
+        for p in &pieces {
+            match p {
+                Piece::Text(l) => {
+                    let (pw, ph) = l.pixel_size();
+                    let base = (l.baseline() / gtk::pango::SCALE) as f64;
+                    w += pw as f64;
+                    above = above.max(base);
+                    below = below.max(ph as f64 - base);
+                }
+                Piece::Math(f) => {
+                    let (fw, fa) = f.extent();
+                    w += fw * MATH;
+                    above = above.max(fa * MATH);
+                    below = below.max(f.depth() * MATH);
+                }
+            }
+        }
+        let h = above + below;
         let (x, y) = ((r.x0 as f32).max(4.0), (r.y0 as f32 - h as f32 - 16.0).max(4.0));
         let bg = graphene::Rect::new(x, y, w as f32 + 14.0, h as f32 + 6.0);
         snap.push_rounded_clip(&gsk::RoundedRect::from_rect(bg, 8.0));
         snap.append_color(&INK, &bg);
         snap.pop();
-        snap.save();
-        snap.translate(&graphene::Point::new(x + 7.0, y + 3.0));
-        snap.append_layout(&layout, &gdk::RGBA::WHITE);
-        snap.restore();
+        let base = (y as f64) + 3.0 + above;
+        let mut cx = x as f64 + 7.0;
+        for p in &pieces {
+            match p {
+                Piece::Text(l) => {
+                    let b = (l.baseline() / gtk::pango::SCALE) as f64;
+                    snap.save();
+                    snap.translate(&graphene::Point::new(cx as f32, (base - b) as f32));
+                    snap.append_layout(l, &gdk::RGBA::WHITE);
+                    snap.restore();
+                    cx += l.pixel_size().0 as f64;
+                }
+                Piece::Math(f) => {
+                    // zweimal leicht versetzt: hält mit der fetten Schrift daneben mit
+                    f.paint(snap, cx, base, MATH);
+                    f.paint(snap, cx + 0.45, base, MATH);
+                    cx += f.extent().0 * MATH;
+                }
+            }
+        }
     }
 }
 
