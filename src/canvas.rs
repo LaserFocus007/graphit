@@ -1707,6 +1707,8 @@ impl Canvas {
                 let name = match st.tools.tool {
                     Tool::Hand if st.over_link => "pointer",
                     Tool::Hand if st.over_text => "text",
+                    // Unter Windows der gewohnte Pfeil wie in PDF-Readern, die Hand wirkt dort fremd
+                    Tool::Hand if cfg!(windows) => "default",
                     Tool::Hand => "grab",
                     Tool::Laser => "none",
                     Tool::Text => "text",
