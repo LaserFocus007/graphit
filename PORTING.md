@@ -81,7 +81,7 @@ Most important first. The pen is the biggest risk because GTK talks to a differe
 
 ## Still open
 
-- **Code signing.** The installer is unsigned, SmartScreen warns once ("More info → Run anyway"). A certificate costs money; fine for a beta.
+- **Code signing.** The installer is unsigned, SmartScreen warns once ("More info → Run anyway"). A certificate costs money, so it stays unsigned for now.
 - **Cache folder.** glib's `user_cache_dir()` is `%LOCALAPPDATA%\Microsoft\Windows\INetCache` on Windows. The cache (tiles, LaTeX work folders, `crash.log`) works there, but `crash.log` is hard to find and Disk Cleanup may empty the folder.
 - **D-Bus warning.** GLib logs "win32 session dbus binary not found" at start. Single instance still works, so it is only noise.
 - **Online accounts.** GNOME Online Accounts (`src/drive.rs`) do not exist on Windows. The code only recognizes gvfs paths, so it simply stays inactive. A OneDrive or Google Drive desktop folder works as a normal folder.

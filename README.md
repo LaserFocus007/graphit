@@ -118,7 +118,7 @@ Graphit runs on Linux Mint 22, Ubuntu 24.04 and newer. Download the `.deb` from 
 sudo apt install ./graphit_*_amd64.deb
 ```
 
-### Windows (beta)
+### Windows
 
 Graphit runs on Windows 10 and 11 (64-bit). Download `Graphit-Setup-<version>.exe` from the [releases](https://github.com/LaserFocus007/graphit/releases) and run it. It installs for your user without admin rights, adds Graphit to the Start menu and opens `.xopp` files. Uninstall it under **Settings → Apps**.
 
@@ -173,7 +173,7 @@ Your notes stay on your computer. Graphit sends data in two cases only:
 
 - Packages are built for x86-64 Debian and Ubuntu based systems. Other distributions need a build from source.
 - Graphit is developed and tested on a GNOME Wayland convertible. Other pens and desktops should work, but are tested less.
-- The Windows version is a beta. Opening files from GNOME Online Accounts is Linux-only; on Windows, a OneDrive or Google Drive folder works like any other folder.
+- Windows support is new and tested less than Linux. Opening files from GNOME Online Accounts is Linux-only; on Windows, a OneDrive or Google Drive folder works like any other folder.
 
 ## Build from source
 

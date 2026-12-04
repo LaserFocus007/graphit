@@ -283,4 +283,4 @@ impl RowUi {
 
 /// Anleitung für die Helfer unter Windows im README.
 #[cfg(windows)]
-const HELP_URL: &str = "https://github.com/LaserFocus007/graphit#windows-beta";
+const HELP_URL: &str = "https://github.com/LaserFocus007/graphit#windows";
