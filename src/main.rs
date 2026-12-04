@@ -133,6 +133,7 @@ fn test_hooks(w: &std::rc::Rc<window::Win>) {
     // Dunkelmodus nur für diesen Testlauf an (1) oder aus (0), wird nicht gespeichert
     if let Ok(v) = std::env::var("GRAPHIT_DARK") {
         w.canvas().st().dark_paper = v != "0";
+        window::set_dark_ui(v != "0");
     }
     if let Ok(p) = std::env::var("GRAPHIT_VIEWER") {
         w.show_viewer_with(std::path::Path::new(&p));

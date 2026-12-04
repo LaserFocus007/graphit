@@ -156,7 +156,7 @@ By hand instead: `irm https://claude.ai/install.ps1 | iex` and `claude auth logi
 | <kbd>Space</kbd> | Pan the page |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd> | Library / find in document |
 | <kbd>F8</kbd> / <kbd>F9</kbd> | Reading pane / page sidebar |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Dark paper |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Dark mode: paper and interface |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export as PDF |
 | <kbd>Esc</kbd> | Open or close the study companion |
 | Hold <kbd>Tab</kbd> | See through the companion window |

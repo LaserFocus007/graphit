@@ -271,7 +271,7 @@ impl Win {
         header.pack_end(&menu_btn);
         let dark_btn = gtk::ToggleButton::new();
         dark_btn.set_icon_name("weather-clear-night-symbolic");
-        dark_btn.set_tooltip_text(Some(crate::i18n::tl("Dunkles Papier (Strg+Umschalt+D)")));
+        dark_btn.set_tooltip_text(Some(crate::i18n::tl("Dunkler Modus (Strg+Umschalt+D)")));
         dark_btn.set_action_name(Some("win.dark-paper"));
         header.pack_end(&dark_btn);
         let save_btn = gtk::Button::from_icon_name("document-save-symbolic");
@@ -1567,6 +1567,7 @@ impl Win {
             if w.window.is_fullscreen() { w.window.unfullscreen() } else { w.window.fullscreen() }
         }));
         let dark_on = self.canvas().st().cfg.dark_paper;
+        set_dark_ui(dark_on);
         let dark = gio::SimpleAction::new_stateful("dark-paper", None, &dark_on.to_variant());
         let w = Rc::downgrade(self);
         dark.connect_activate(move |a, _| {
@@ -1579,6 +1580,7 @@ impl Win {
                     st.dark_paper = on;
                     st.cfg.dark_paper = on;
                     drop(st);
+                    set_dark_ui(on);
                     // Auswahl wird passend zum Papier umgefärbt gerendert
                     v.canvas.render_selection();
                     v.canvas.queue_draw();
@@ -2148,4 +2150,10 @@ pub fn export_pages(pages: &[std::sync::Arc<crate::model::PageData>], path: &Pat
         surf.finish();
     }
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Dunkler Modus gilt für die ganze Oberfläche, nicht nur fürs Papier. Aus: die Oberfläche
+/// folgt wieder dem System (GNOME, unter Windows dessen App-Modus).
+pub fn set_dark_ui(on: bool) {
+    adw::StyleManager::default().set_color_scheme(if on { adw::ColorScheme::ForceDark } else { adw::ColorScheme::Default });
 }

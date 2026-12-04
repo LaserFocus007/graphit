@@ -325,7 +325,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, canvas: &Canvas) {
     page.add(&g);
     let g = adw::PreferencesGroup::builder().title(crate::i18n::tl("Darstellung")).build();
     let cc = c.clone();
-    g.add(&switch(crate::i18n::tl("Dunkles Papier"), crate::i18n::tl("Auch über den Mond-Knopf oben rechts oder Strg+Umschalt+D"), cfg.dark_paper, move |v| {
+    g.add(&switch(crate::i18n::tl("Dunkler Modus"), crate::i18n::tl("Papier und Oberfläche dunkel. Auch über den Mond-Knopf oben rechts oder Strg+Umschalt+D"), cfg.dark_paper, move |v| {
         if cc.st().dark_paper != v {
             let _ = cc.activate_action("win.dark-paper", None);
         }
