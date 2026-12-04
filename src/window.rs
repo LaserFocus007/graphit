@@ -1403,23 +1403,34 @@ impl Win {
         }
     }
 
+    /// Fenstertitel für Taskleiste und Alt+Tab. Unter Windows stünde dort sonst „graphit.exe“,
+    /// unter Linux bleibt der Titel wie bisher leer (GNOME zeigt den App-Namen).
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    fn set_system_title(&self, doc: Option<&str>) {
+        #[cfg(windows)]
+        self.window.set_title(Some(&doc.map_or("Graphit".to_string(), |d| format!("{d} – Graphit"))));
+    }
+
     /// Aktualisiert Titel, Dock-Zustand usw. nach Änderungen im aktiven Canvas.
     pub fn refresh(&self) {
         self.place_text_bar();
         if self.stack.visible_child_name().as_deref() == Some("library") && self.current.borrow().is_none() {
             self.title.set_title("Graphit");
             self.title.set_subtitle(crate::i18n::tl("Bibliothek"));
+            self.set_system_title(None);
             return;
         }
         let Some(v) = self.view() else {
             self.title.set_title("Graphit");
             self.title.set_subtitle("");
+            self.set_system_title(None);
             return;
         };
         let (name, dirty) = v.title();
         let canvas = v.canvas.clone();
         let st = canvas.st();
         self.title.set_title(&format!("{}{}", if dirty { "• " } else { "" }, name));
+        self.set_system_title(Some(&name));
         let n = st.doc.pages.len();
         let cur = st.current_page() + 1;
         self.title.set_subtitle(&crate::tr!("Seite {cur} von {n} · {:.0} %", "Page {cur} of {n} · {:.0} %", st.zoom / ZOOM_100 * 100.0));
@@ -2074,7 +2085,7 @@ impl Win {
 }
 
 fn canonical(p: &Path) -> PathBuf {
-    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+    crate::platform::canonical(p)
 }
 
 /// Lädt .xopp oder PDF (bei einem PDF mit gleichnamiger .xopp daneben wird die geöffnet).

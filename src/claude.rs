@@ -67,6 +67,11 @@ pub fn module_dir(note: Option<&Path>, root: &Path) -> PathBuf {
 }
 
 fn store_key(dir: &Path) -> String {
+    // Unter Windows auch „\“ und den Doppelpunkt des Laufwerks ersetzen: sonst bliebe
+    // C:\… ein absoluter Pfad und join() legte die Daten direkt in den Kursordner.
+    if cfg!(windows) {
+        return dir.to_string_lossy().replace(':', "").trim_matches(['/', '\\']).replace(['/', '\\'], "_");
+    }
     dir.to_string_lossy().trim_matches('/').replace('/', "_")
 }
 
@@ -4736,6 +4741,16 @@ fn insert_text(view: Rc<DocView>, page: Option<usize>, text: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_key_is_relative() {
+        #[cfg(windows)]
+        assert_eq!(store_key(Path::new(r"C:\Users\a\Notes\Mathe")), "C_Users_a_Notes_Mathe");
+        #[cfg(not(windows))]
+        assert_eq!(store_key(Path::new("/home/a/Notes/Mathe")), "home_a_Notes_Mathe");
+        let base = Path::new("data");
+        assert!(base.join(store_key(&std::env::temp_dir().join("Kurs"))).starts_with(base));
+    }
 
     #[test]
     fn module_of_note() {

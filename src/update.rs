@@ -117,8 +117,11 @@ fn dechunk(mut body: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn version_parts(v: &str) -> Option<Vec<u32>> {
-    v.trim_start_matches('v').split('.').map(|p| p.parse().ok()).collect()
+/// Zahlen der Version und ob es eine fertige Version ist: 0.2.0-beta.1 ist älter als 0.2.0.
+fn version_parts(v: &str) -> Option<(Vec<u32>, bool)> {
+    let v = v.trim_start_matches('v');
+    let (core, release) = v.split_once('-').map_or((v, true), |(c, _)| (c, false));
+    Some((core.split('.').map(|p| p.parse().ok()).collect::<Option<Vec<u32>>>()?, release))
 }
 
 fn is_newer(tag: &str, installed: &str) -> bool {
@@ -139,6 +142,11 @@ mod tests {
         assert!(!is_newer("v0.1.1", "0.1.1"));
         assert!(!is_newer("v0.1.0", "0.1.1"));
         assert!(!is_newer("kaputt", "0.1.1"));
+        // Vorabversionen (Windows-Beta): die fertige Version ist neuer, die Beta selbst nicht
+        assert!(is_newer("v0.2.0", "0.2.0-beta.1"));
+        assert!(is_newer("v0.2.1", "0.2.0-beta.1"));
+        assert!(!is_newer("v0.1.18", "0.2.0-beta.1"));
+        assert!(!is_newer("v0.2.0-beta.1", "0.2.0"));
     }
 
     #[test]

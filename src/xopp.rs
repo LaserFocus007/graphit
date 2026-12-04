@@ -119,7 +119,7 @@ pub fn load(path: &Path) -> Result<Document, String> {
     if root.name != "xournal" {
         return Err(crate::i18n::tl("Keine Xournal-Datei").into());
     }
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path = crate::platform::canonical(path);
     let mut doc = Document::new_blank("plain");
     doc.pages.clear();
     doc.path = Some(path.clone());

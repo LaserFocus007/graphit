@@ -35,8 +35,10 @@ Pen-first note-taking app in Rust with GTK4, libadwaita, poppler and cairo. It r
 | `src/i18n.rs` | UI language: German source strings, English table |
 | `src/update.rs` | Once-a-day check for a newer GitHub release |
 | `packaging/build-deb.sh` | Linux `.deb` |
-| `packaging/windows/bundle.sh` | Portable Windows zip (MSYS2 UCRT64) |
-| `.github/workflows/build.yml` | CI: Linux tests and `.deb`, Windows tests and zip |
+| `packaging/windows/bundle.sh` | Portable Windows zip and installer (MSYS2 UCRT64, Inno Setup) |
+| `packaging/windows/graphit.iss` | Inno Setup script: per-user install, Start menu, `.xopp` association |
+| `build.rs` | Windows only: icon and version info into `graphit.exe` |
+| `.github/workflows/build.yml` | CI: Linux tests and `.deb`, Windows tests, zip and installer; release on tags |
 
 ## Conventions
 
@@ -58,8 +60,8 @@ Pen-first note-taking app in Rust with GTK4, libadwaita, poppler and cairo. It r
 1. Commit the work (after the privacy scan).
 2. Bump `version` in `Cargo.toml` and the `graphit` entry in `Cargo.lock`.
 3. `cargo test --release`, `sh packaging/build-deb.sh`, scan the `.deb`.
-4. Commit "Release X.Y.Z", tag `vX.Y.Z`, `git push origin main vX.Y.Z`.
-5. `gh release create vX.Y.Z graphit_X.Y.Z_amd64.deb` with English notes (New / Improved / Fixed).
+4. Commit "Release X.Y.Z", write English notes (New / Improved / Fixed) to a file and tag with them: `git tag -a vX.Y.Z -F notes.md`, then `git push origin main vX.Y.Z`.
+5. CI creates the GitHub release from the tag with the `.deb`, the Windows installer and the zip. The tag message becomes the release notes. A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release without the `.deb`. Do not run `gh release create` as well: the release would already exist.
 6. Install locally: `PATH=$HOME/.cargo/bin:$PATH ./install.sh`.
 
 The update check compares versions numerically (0.1.10 is newer than 0.1.9). Windows builds are in progress on the `windows` branch, see `PORTING.md`.

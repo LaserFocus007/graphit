@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LaserFocus007/graphit/releases/latest"><img src="https://img.shields.io/github/v/release/LaserFocus007/graphit?color=1a5fd0&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/LaserFocus007/graphit?color=555" alt="License: GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/platform-Linux-555" alt="Platform: Linux">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-555" alt="Platform: Linux and Windows">
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20GTK4-555" alt="Built with Rust and GTK4">
 </p>
 
@@ -110,11 +110,21 @@ Press <kbd>Esc</kbd> and ask. Claude sees the page you are on and answers next t
 
 ## Install
 
+### Linux
+
 Graphit runs on Linux Mint 22, Ubuntu 24.04 and newer. Download the `.deb` from the [latest release](https://github.com/LaserFocus007/graphit/releases/latest), then run:
 
 ```sh
 sudo apt install ./graphit_*_amd64.deb
 ```
+
+### Windows (beta)
+
+Graphit runs on Windows 10 and 11 (64-bit). Download `Graphit-Setup-<version>.exe` from the [releases](https://github.com/LaserFocus007/graphit/releases) and run it. It installs for your user without admin rights, adds Graphit to the Start menu and opens `.xopp` files. Uninstall it under **Settings → Apps**.
+
+The installer is not code-signed, so Windows SmartScreen warns on the first start: click **More info → Run anyway**. A portable `.zip` is there as well: unpack it and start `Graphit\bin\graphit.exe`.
+
+### First steps
 
 On first launch, choose your notes folder. The interface is available in English and German under **Settings → General**. Graphit tells you when a new release is out.
 
@@ -125,6 +135,16 @@ On first launch, choose your notes folder. The interface is available in English
 | Natural reading voice | **Settings → General → Read aloud → Install**, about 250 MB for English and German |
 
 Graphit works fully as a note-taking app without any of these.
+
+<details>
+<summary><strong>Optional helpers on Windows</strong></summary>
+
+- **Claude Code:** install it in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` once and sign in. Graphit uses this `claude.exe`, not the one inside the Claude desktop app.
+- **Formulas:** install [MiKTeX](https://miktex.org/download) and [pandoc](https://pandoc.org/installing.html), or `winget install MiKTeX.MiKTeX JohnMacFarlane.Pandoc`. Then let MiKTeX install missing packages without asking, otherwise it waits for a confirmation that Graphit cannot show: in the MiKTeX Console under **Settings**, or in PowerShell with `initexmf --set-config-value=[MPM]AutoInstall=1`. The very first formula can take a few seconds while MiKTeX sets itself up.
+- **Reading aloud** works without setup through the Windows voices. A German voice can be added under **Windows Settings → Time & language → Speech**. The natural voices install from Graphit's settings as on Linux.
+
+Restart Graphit after installing a helper.
+</details>
 
 ## Keyboard shortcuts
 
@@ -151,6 +171,7 @@ Your notes stay on your computer. Graphit sends data in two cases only:
 
 - Packages are built for x86-64 Debian and Ubuntu based systems. Other distributions need a build from source.
 - Graphit is developed and tested on a GNOME Wayland convertible. Other pens and desktops should work, but are tested less.
+- The Windows version is a beta. Opening files from GNOME Online Accounts is Linux-only; on Windows, a OneDrive or Google Drive folder works like any other folder.
 
 ## Build from source
 
@@ -159,6 +180,8 @@ sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpoppl
 cargo build --release
 ./packaging/build-deb.sh
 ```
+
+On Windows, Graphit builds in MSYS2; see [PORTING.md](PORTING.md#build-on-windows).
 
 ## License
 

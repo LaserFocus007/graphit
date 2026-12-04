@@ -30,6 +30,10 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v5
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -42,12 +46,50 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-glib-networking
             zip
       - name: Test
         run: cargo test --release
-      - name: Build portable zip
+      - name: Build portable zip and installer
         run: sh packaging/windows/bundle.sh
+      - name: Check that the installer exists
+        run: ls dist/Graphit-Setup-*.exe
       - uses: actions/upload-artifact@v5
         with:
           name: graphit-windows
-          path: dist/graphit-*-windows-x64.zip
+          path: |
+            dist/graphit-*-windows-x64.zip
+            dist/Graphit-Setup-*.exe
+
+  # A pushed tag vX.Y.Z publishes a release with the .deb and the Windows installer.
+  # Tags with a suffix (v0.2.0-beta.1) become pre-releases, which the update check ignores.
+  # The release notes are the message of the annotated tag (git tag -a vX.Y.Z -F notes.md).
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release notes from the tag message
+        run: |
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' > notes.md
+      - uses: actions/download-artifact@v5
+        with:
+          path: assets
+      # Pre-releases are for testing on Windows; a .deb would sort as newer than the final
+      # version in dpkg (0.2.0-beta.1 > 0.2.0), so Linux users only get final releases
+      - name: Keep the .deb out of pre-releases
+        if: contains(github.ref_name, '-')
+        run: rm -f assets/graphit-linux-deb/*.deb
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            assets/graphit-linux-deb/graphit_*_amd64.deb
+            assets/graphit-windows/Graphit-Setup-*.exe
+            assets/graphit-windows/graphit-*-windows-x64.zip

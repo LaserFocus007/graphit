@@ -19,7 +19,7 @@ pub fn add(p: &Path) {
     if std::env::var("GRAPHIT_SELFTEST").is_ok() || std::env::var("GRAPHIT_NO_RECENT").is_ok() {
         return;
     }
-    let p = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let p = crate::platform::canonical(p);
     let mut l: Vec<PathBuf> = list().into_iter().filter(|x| *x != p).collect();
     l.insert(0, p);
     l.truncate(50);

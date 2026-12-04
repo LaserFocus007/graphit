@@ -22,7 +22,7 @@ fn file() -> PathBuf {
 }
 
 fn key(p: &Path) -> PathBuf {
-    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+    crate::platform::canonical(p)
 }
 
 /// Zeilen: Seite \t Versatz \t Zoom (0 = Seitenbreite) \t x \t Pfad; neueste zuerst.

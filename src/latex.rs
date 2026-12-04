@@ -457,7 +457,7 @@ fn set_batch(items: &[(String, bool)], ink: &str) -> Vec<Option<Raw>> {
                     Some((i, (points(f.next()?)?, points(f.next()?)?)))
                 })
                 .collect();
-            let doc = poppler::Document::from_file(&format!("file://{}", dir.join("f.pdf").display()), None).ok()?;
+            let doc = poppler::Document::from_file(&glib::filename_to_uri(dir.join("f.pdf"), None).ok()?, None).ok()?;
             Some(
                 (0..items.len())
                     .map(|i| {
@@ -585,7 +585,7 @@ fn document_png(md: &str) -> Option<Vec<u8>> {
         std::fs::write(dir.join("f.tex"), tex).ok()?;
         // Dokumente dürfen kleine Fehler haben: ein unbekanntes Zeichen kostet nicht das Bild
         run_latex(&dir, false);
-        let doc = poppler::Document::from_file(&format!("file://{}", dir.join("f.pdf").display()), None).ok()?;
+        let doc = poppler::Document::from_file(&glib::filename_to_uri(dir.join("f.pdf"), None).ok()?, None).ok()?;
         let s = raster(&doc.page(0)?, NOTE_RASTER, true)?;
         let mut png = Vec::new();
         s.write_to_png(&mut png).ok()?;
