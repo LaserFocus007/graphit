@@ -30,7 +30,8 @@ Pen-first note-taking app in Rust with GTK4, libadwaita, poppler and cairo. It r
 | `src/place.rs` | Claude writing into notes, placement on free space |
 | `src/latex.rs` | Formulas via `pdflatex` and `pandoc` |
 | `src/speech.rs` | Reading aloud with Piper voices, system voice as fallback |
-| `src/platform.rs` | Linux/Windows differences: starting and killing helper processes |
+| `src/platform.rs` | Linux/Windows differences: starting, finding and killing helper processes, paths |
+| `src/helpers.rs` | Optional helpers (Claude Code, formulas): status everywhere, install and sign-in on Windows |
 | `src/settings.rs`, `src/prefs.rs` | Settings file and dialog |
 | `src/i18n.rs` | UI language: German source strings, English table |
 | `src/update.rs` | Once-a-day check for a newer GitHub release |

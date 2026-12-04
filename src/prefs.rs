@@ -468,6 +468,14 @@ pub fn show(parent: &impl IsA<gtk::Widget>, canvas: &Canvas) {
         }
         claude.add(&exams);
     }
+    // Unter Windows: Claude Code und Formeln von hier aus installieren und anmelden
+    #[cfg(windows)]
+    {
+        let setup = adw::PreferencesGroup::builder().title(crate::i18n::tl("Optionale Helfer")).build();
+        setup.add(&crate::helpers::row(crate::helpers::Helper::Claude));
+        setup.add(&crate::helpers::row(crate::helpers::Helper::Formulas));
+        page.add(&setup);
+    }
     page.add(&claude);
     dialog.add(&page);
 

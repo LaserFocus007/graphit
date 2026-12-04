@@ -7,6 +7,7 @@ mod claude;
 mod docview;
 mod drive;
 mod geom;
+mod helpers;
 mod history;
 mod i18n;
 mod icons;
@@ -61,6 +62,11 @@ fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(|a| a == "--check").unwrap_or(false) {
         return check(&args[2..]);
+    }
+    // Für den Windows-Installer: optionale Helfer ohne Fenster einrichten
+    #[cfg(windows)]
+    if args.len() == 3 && args[1] == "--install-helper" {
+        return glib::ExitCode::from(helpers::install_from_command_line(&args[2]) as u8);
     }
     if args.len() == 4 && args[1] == "--resave" {
         let d = xopp::load(std::path::Path::new(&args[2])).expect("laden");

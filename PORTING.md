@@ -36,6 +36,7 @@ State: the `windows` branch contains everything up to release 0.1.18 plus the Wi
 - **Formulas**: `latex.rs` built `file://C:\…` URIs by hand, which poppler rejects. Now `glib::filename_to_uri`, as in `index.rs`. Verified with MiKTeX and pandoc: all formula tests pass.
 - **Companion data folder**: `store_key` left `C:\…` absolute, so `join()` would have put the companion's files into the course folder itself. Fixed with a test.
 - **Update check**: needs the GIO TLS module from `glib-networking`, now bundled (`lib/gio/modules`). Pre-release versions (`0.2.0-beta.1`) now compare correctly, so beta users hear about 0.2.0.
+- **Helpers without a terminal** (`src/helpers.rs`): Claude Code (official installer, then `claude auth login` in its own console window, which signs in through the browser) and formulas (MiKTeX and pandoc through `winget --scope user`, then one warm-up run of pdflatex with a long time limit, because MiKTeX builds formats and fonts on its first run). Buttons on the welcome page and under Settings → AI, checkboxes in the setup, which runs `graphit --install-helper claude|formulas`. `platform::tool` also looks in the install folders, so a fresh install works without restarting Graphit. pdflatex from MiKTeX gets `-enable-installer`: missing packages load without the confirmation nobody would see, and the user's MiKTeX setting stays untouched. Claude Code needs no Git for Windows, it falls back to PowerShell.
 - **CI release**: a pushed tag `vX.Y.Z` creates the GitHub release with the `.deb`, the installer and the zip; notes come from the annotated tag message. Tags with a suffix become pre-releases without the `.deb`.
 
 Data and settings use glib's folders, which map to `%LOCALAPPDATA%` and friends on Windows without code changes.
@@ -52,7 +53,7 @@ Data and settings use glib's folders, which map to `%LOCALAPPDATA%` and friends 
 4. Quick run during development: `cargo run --release -- <file.xopp>`
 5. Package: `sh packaging/windows/bundle.sh` builds `dist/Graphit` (start `dist/Graphit/bin/graphit.exe`), the zip and `dist/Graphit-Setup-<version>.exe`.
 
-Optional helpers on Windows: Claude Code (`irm https://claude.ai/install.ps1 | iex`, then `claude` once to sign in), MiKTeX with automatic package installation (`initexmf --set-config-value=[MPM]AutoInstall=1`; the default "ask" makes `pdflatex` hang without a visible prompt), pandoc.
+Optional helpers on Windows install from Graphit itself (see above). By hand: Claude Code with `irm https://claude.ai/install.ps1 | iex` and `claude auth login`, formulas with `winget install MiKTeX.MiKTeX JohnMacFarlane.Pandoc`.
 
 ## To test on the Windows device
 
@@ -67,6 +68,8 @@ Most important first. The pen is the biggest risk because GTK talks to a differe
 - [x] Drawing, lasso and insert space through `GRAPHIT_SELFTEST=pdfspace`, saving `.xopp`
 - [ ] Pasting screenshots from the clipboard (transparent background)
 - [x] Study companion: `claude.exe` found and started without a console, errors shown (not signed in during the test)
+- [x] Installing Claude Code and formulas from Graphit and from the setup (pandoc removed and installed again; MiKTeX found outside the PATH)
+- [ ] Signing in to Claude Code with the button (needs a Claude account)
 - [ ] Study companion signed in: answers stream, walkthrough cards, Esc
 - [x] Formulas with MiKTeX and pandoc (tests pass)
 - [x] Reading aloud with the system voice (System.Speech); Piper download URLs resolve
@@ -79,6 +82,7 @@ Most important first. The pen is the biggest risk because GTK talks to a differe
 ## Still open
 
 - **Code signing.** The installer is unsigned, SmartScreen warns once ("More info → Run anyway"). A certificate costs money; fine for a beta.
+- **Cache folder.** glib's `user_cache_dir()` is `%LOCALAPPDATA%\Microsoft\Windows\INetCache` on Windows. The cache (tiles, LaTeX work folders, `crash.log`) works there, but `crash.log` is hard to find and Disk Cleanup may empty the folder.
 - **D-Bus warning.** GLib logs "win32 session dbus binary not found" at start. Single instance still works, so it is only noise.
 - **Online accounts.** GNOME Online Accounts (`src/drive.rs`) do not exist on Windows. The code only recognizes gvfs paths, so it simply stays inactive. A OneDrive or Google Drive desktop folder works as a normal folder.
 - **On-screen keyboard.** `claude.rs` toggles the GNOME screen keyboard through a GSettings schema that is missing on Windows. The lookup is guarded, so nothing happens there. Windows shows its touch keyboard by itself.

@@ -45,10 +45,22 @@ en.AssocXopp=Open Xournal++ notebooks (.xopp) with Graphit
 de.AssocXopp=Xournal++-Notizbücher (.xopp) mit Graphit öffnen
 en.XoppName=Xournal++ notebook
 de.XoppName=Xournal++-Notizbuch
+en.Companion=Study companion (optional, you can add it later in Graphit):
+de.Companion=Lernbegleiter (optional, lässt sich auch später in Graphit einrichten):
+en.TaskClaude=Install Claude Code (sign in with your Claude account afterwards in Graphit)
+de.TaskClaude=Claude Code installieren (Anmeldung mit deinem Claude-Konto danach in Graphit)
+en.TaskFormulas=Typeset formulas: install MiKTeX and pandoc (about 250 MB download)
+de.TaskFormulas=Formeln setzen: MiKTeX und pandoc installieren (etwa 250 MB Download)
+en.InstallingClaude=Installing Claude Code ...
+de.InstallingClaude=Claude Code wird installiert ...
+en.InstallingFormulas=Installing MiKTeX and pandoc, this takes a few minutes ...
+de.InstallingFormulas=MiKTeX und pandoc werden installiert, das dauert einige Minuten ...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "assocxopp"; Description: "{cm:AssocXopp}"
+Name: "claudecode"; Description: "{cm:TaskClaude}"; GroupDescription: "{cm:Companion}"
+Name: "formulas"; Description: "{cm:TaskFormulas}"; GroupDescription: "{cm:Companion}"
 
 [InstallDelete]
 ; Leftovers of an older version (DLLs, loaders) must not mix with the new runtime
@@ -80,4 +92,9 @@ Root: HKA; Subkey: "Software\Classes\Applications\graphit.exe\SupportedTypes"; V
 Root: HKA; Subkey: "Software\Classes\Applications\graphit.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""
 
 [Run]
+; Optional helpers through Graphit itself (same code as its install buttons), as the user
+; who started the setup, so they land in that user's profile. Failures are not fatal:
+; Graphit offers the install again on its welcome page.
+Filename: "{app}\bin\graphit.exe"; Parameters: "--install-helper claude"; StatusMsg: "{cm:InstallingClaude}"; Flags: runhidden waituntilterminated runasoriginaluser; Tasks: claudecode
+Filename: "{app}\bin\graphit.exe"; Parameters: "--install-helper formulas"; StatusMsg: "{cm:InstallingFormulas}"; Flags: runhidden waituntilterminated runasoriginaluser; Tasks: formulas
 Filename: "{app}\bin\graphit.exe"; Description: "{cm:LaunchProgram,Graphit}"; Flags: nowait postinstall skipifsilent

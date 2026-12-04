@@ -48,3 +48,47 @@ pub fn canonical(p: &Path) -> PathBuf {
 pub fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
+
+/// Hilfsprogramm (pdflatex, pandoc …) zum Starten. Unter Windows auch dort, wohin die
+/// Installer es legen: ein gerade installiertes Programm steht für das laufende Graphit
+/// noch nicht im PATH. Unter Linux der Name selbst, gesucht wird wie bisher im PATH.
+pub fn tool(name: &str) -> PathBuf {
+    #[cfg(windows)]
+    if gtk::glib::find_program_in_path(name).is_none()
+        && let Some(p) = install_dirs(name).into_iter().map(|d| d.join(exe(name))).find(|p| p.is_file())
+    {
+        return p;
+    }
+    PathBuf::from(name)
+}
+
+/// Ist das Hilfsprogramm vorhanden?
+pub fn has_tool(name: &str) -> bool {
+    gtk::glib::find_program_in_path(tool(name)).is_some()
+}
+
+/// Wohin MiKTeX und pandoc sich installieren, für einen Benutzer oder für alle.
+#[cfg(windows)]
+fn install_dirs(name: &str) -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let (local, all) = (env("LOCALAPPDATA"), env("ProgramFiles"));
+    // Ordner für einen Benutzer (unter %LOCALAPPDATA%) und für alle (unter Programme)
+    let (user, machine): (&[&str], &[&str]) = match name {
+        "pandoc" => (&["Pandoc"], &["Pandoc"]),
+        "pdflatex" | "initexmf" => (&["Programs", "MiKTeX", "miktex", "bin", "x64"], &["MiKTeX", "miktex", "bin", "x64"]),
+        _ => return Vec::new(),
+    };
+    let under = |base: PathBuf, sub: &[&str]| sub.iter().fold(base, |p, s| p.join(s));
+    [local.map(|l| under(l, user)), all.map(|a| under(a, machine))].into_iter().flatten().collect()
+}
+
+/// Zusätzliche Optionen für pdflatex. MiKTeX fragt sonst nach, bevor es ein fehlendes Paket
+/// lädt, und diese Frage sieht niemand: pdflatex hinge bis zum Zeitlimit. So lädt es ohne
+/// Rückfrage, und die eigene Einstellung des Nutzers in MiKTeX bleibt unberührt.
+pub fn latex_flags() -> &'static [&'static str] {
+    #[cfg(windows)]
+    if gtk::glib::find_program_in_path(tool("pdflatex")).is_some_and(|p| p.with_file_name(exe("initexmf")).is_file()) {
+        return &["-enable-installer"];
+    }
+    &[]
+}

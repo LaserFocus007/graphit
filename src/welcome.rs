@@ -5,20 +5,17 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 
 use crate::settings::{self, Settings};
 
 /// Status einer optionalen Abhängigkeit.
+#[cfg(not(windows))]
 fn status_row(title: &str, found: bool, ok: &str, missing: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder().title(title).subtitle(if found { ok } else { missing }).build();
     let icon = gtk::Image::from_icon_name(if found { "object-select-symbolic" } else { "dialog-information-symbolic" });
     row.add_suffix(&icon);
     row
-}
-
-fn present(program: &str) -> bool {
-    glib::find_program_in_path(program).is_some()
 }
 
 /// Zeile mit Ordner und Knopf zum Ändern.
@@ -71,9 +68,18 @@ pub fn then(app: &adw::Application, done: impl FnOnce(&adw::Application) + 'stat
     folders.add(&folder_row(crate::i18n::tl("Altklausuren (optional)"), &window, exams.clone(), crate::i18n::tl("Keiner gewählt"), Rc::new(|_| {})));
 
     let helpers = adw::PreferencesGroup::builder().title(crate::i18n::tl("Optionale Helfer")).description(crate::i18n::tl("Graphit läuft auch ohne sie, nur die jeweilige Funktion fehlt dann.")).build();
-    let claude = crate::claude::claude_binary().exists();
-    helpers.add(&status_row("Claude Code", claude, crate::i18n::tl("Gefunden, die KI-Funktionen sind bereit"), crate::i18n::tl("Nicht gefunden: Installiere Claude Code und melde dich an, um die KI zu nutzen")));
-    helpers.add(&status_row(crate::i18n::tl("LaTeX und Pandoc"), present("pdflatex") && present("pandoc"), crate::i18n::tl("Gefunden, Formeln werden sauber gesetzt"), crate::i18n::tl("Nicht gefunden: Formeln erscheinen in Claudes Antworten als Rohtext")));
+    // Unter Windows mit Knöpfen zum Installieren und Anmelden, unter Linux nur der Stand
+    #[cfg(windows)]
+    {
+        helpers.add(&crate::helpers::row(crate::helpers::Helper::Claude));
+        helpers.add(&crate::helpers::row(crate::helpers::Helper::Formulas));
+    }
+    #[cfg(not(windows))]
+    {
+        let claude = crate::claude::claude_binary().exists();
+        helpers.add(&status_row("Claude Code", claude, crate::i18n::tl("Gefunden, die KI-Funktionen sind bereit"), crate::i18n::tl("Nicht gefunden: Installiere Claude Code und melde dich an, um die KI zu nutzen")));
+        helpers.add(&status_row(crate::i18n::tl("LaTeX und Pandoc"), crate::helpers::formulas_ready(), crate::i18n::tl("Gefunden, Formeln werden sauber gesetzt"), crate::i18n::tl("Nicht gefunden: Formeln erscheinen in Claudes Antworten als Rohtext")));
+    }
 
     let start = gtk::Button::with_label(crate::i18n::tl("Los geht’s"));
     start.add_css_class("suggested-action");

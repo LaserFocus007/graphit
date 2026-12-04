@@ -139,11 +139,13 @@ Graphit works fully as a note-taking app without any of these.
 <details>
 <summary><strong>Optional helpers on Windows</strong></summary>
 
-- **Claude Code:** install it in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` once and sign in. Graphit uses this `claude.exe`, not the one inside the Claude desktop app.
-- **Formulas:** install [MiKTeX](https://miktex.org/download) and [pandoc](https://pandoc.org/installing.html), or `winget install MiKTeX.MiKTeX JohnMacFarlane.Pandoc`. Then let MiKTeX install missing packages without asking, otherwise it waits for a confirmation that Graphit cannot show: in the MiKTeX Console under **Settings**, or in PowerShell with `initexmf --set-config-value=[MPM]AutoInstall=1`. The very first formula can take a few seconds while MiKTeX sets itself up.
+On Windows, Graphit sets up the study companion and formulas for you: tick **Install Claude Code** and **Typeset formulas** in the setup, or press **Install** later on Graphit's welcome page or under **Settings → AI → Optional helpers**. Then press **Sign in**: Claude Code opens your browser, where you sign in with your Claude account. No terminal needed.
+
+- **Claude Code** comes from the official installer on claude.ai and lands in `%USERPROFILE%\.local\bin`. Graphit uses this `claude.exe`, not the one inside the Claude desktop app.
+- **Formulas** need MiKTeX and pandoc, about 250 MB, installed through winget for your user. Graphit lets MiKTeX fetch missing packages on its own and leaves your MiKTeX settings alone.
 - **Reading aloud** works without setup through the Windows voices. A German voice can be added under **Windows Settings → Time & language → Speech**. The natural voices install from Graphit's settings as on Linux.
 
-Restart Graphit after installing a helper.
+By hand instead: `irm https://claude.ai/install.ps1 | iex` and `claude auth login` for Claude Code, `winget install MiKTeX.MiKTeX JohnMacFarlane.Pandoc` for formulas.
 </details>
 
 ## Keyboard shortcuts
