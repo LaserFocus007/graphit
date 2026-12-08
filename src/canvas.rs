@@ -638,6 +638,20 @@ impl State {
         }
     }
 
+    /// Seiten, die gerade zu sehen sind; die mit dem größten sichtbaren Anteil zuerst.
+    pub fn visible_pages(&self) -> Vec<usize> {
+        let (top, bottom) = (self.cam.y, self.cam.y + self.view.1 / self.zoom);
+        let mut seen: Vec<(usize, f64)> = (0..self.tops.len())
+            .filter_map(|i| {
+                let end = self.tops.get(i + 1).copied().unwrap_or(f64::INFINITY);
+                let part = end.min(bottom) - self.tops[i].max(top);
+                (part > 0.0).then_some((i, part))
+            })
+            .collect();
+        seen.sort_by(|a, b| b.1.total_cmp(&a.1));
+        seen.into_iter().map(|s| s.0).collect()
+    }
+
     pub fn scroll_to_page(&mut self, i: usize) {
         if i < self.tops.len() {
             self.cam.y = self.tops[i] - GAP / 2.0;

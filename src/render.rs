@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use cairo::{Context, Format, ImageSurface, LineCap, LineJoin};
@@ -598,14 +599,104 @@ pub fn pdf_page_sizes(path: &Path) -> Result<Vec<(f64, f64)>, String> {
 }
 
 pub fn draw_pdf_page(cr: &Context, path: &Path, idx: usize, printing: bool) -> bool {
-    with_pdf(path, |d| match d.page(idx as i32) {
+    let ok = with_pdf(path, |d| match d.page(idx as i32) {
         Some(p) => {
             if printing { p.render_for_printing(cr) } else { p.render(cr) }
             true
         }
         None => false,
     })
-    .unwrap_or(false)
+    .unwrap_or(false);
+    if let Some(o) = overlay(path, idx) {
+        draw_overlay(cr, &o, printing);
+    }
+    ok
+}
+
+// ------------------------------------------------------------------------ Übersetzte Seite
+
+/// Neu gesetzter Text über einer PDF-Seite: je Block die Fläche, die abgedeckt wird, und die
+/// Seite einer Satz-Datei, die an ihre Stelle kommt. Alle Maße in PDF-Punkten der Seite.
+#[derive(Debug)]
+pub struct Overlay {
+    pub pdf: PathBuf,
+    pub patches: Vec<Patch>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Patch {
+    pub cover: Rect,
+    pub fill: (f64, f64, f64),
+    /// Seite in `Overlay::pdf`
+    pub page: usize,
+    /// linke obere Ecke dieser Seite auf der PDF-Seite
+    pub at: (f64, f64),
+    /// Breite und Höhe dieser Seite: Der neue Text kann über die abgedeckte Fläche hinausreichen
+    pub size: (f64, f64),
+}
+
+type Overlays = std::sync::Mutex<HashMap<(PathBuf, usize), Arc<Overlay>>>;
+static OVERLAYS: std::sync::OnceLock<Overlays> = std::sync::OnceLock::new();
+
+fn overlays() -> std::sync::MutexGuard<'static, HashMap<(PathBuf, usize), Arc<Overlay>>> {
+    OVERLAYS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Übersetzung einer PDF-Seite zeigen (`Some`) oder wieder das Original (`None`). Gilt für
+/// alles, was die Seite zeichnet: Kacheln, Vorschau und Export.
+pub fn set_overlay(pdf: &Path, idx: usize, o: Option<Arc<Overlay>>) {
+    let key = (pdf.to_path_buf(), idx);
+    match o {
+        Some(o) => {
+            overlays().insert(key, o);
+        }
+        None => {
+            overlays().remove(&key);
+        }
+    }
+}
+
+/// Alle Übersetzungen eines PDFs ausblenden.
+pub fn clear_overlays(pdf: &Path) {
+    overlays().retain(|k, _| k.0 != pdf);
+}
+
+pub fn overlay(pdf: &Path, idx: usize) -> Option<Arc<Overlay>> {
+    let map = overlays();
+    if map.is_empty() {
+        return None;
+    }
+    map.get(&(pdf.to_path_buf(), idx)).cloned()
+}
+
+fn draw_overlay(cr: &Context, o: &Overlay, printing: bool) {
+    // nur was im gezeichneten Ausschnitt liegt
+    let (x0, y0, x1, y1) = cr.clip_extents().unwrap_or((f64::MIN, f64::MIN, f64::MAX, f64::MAX));
+    let seen: Vec<&Patch> = o
+        .patches
+        .iter()
+        .filter(|p| {
+            let r = p.cover.union(&Rect::new(p.at.0, p.at.1, p.at.0 + p.size.0, p.at.1 + p.size.1));
+            r.x1 >= x0 && r.x0 <= x1 && r.y1 >= y0 && r.y0 <= y1
+        })
+        .collect();
+    if seen.is_empty() {
+        return;
+    }
+    for p in &seen {
+        cr.set_source_rgb(p.fill.0, p.fill.1, p.fill.2);
+        cr.rectangle(p.cover.x0, p.cover.y0, p.cover.width(), p.cover.height());
+        let _ = cr.fill();
+    }
+    with_pdf(&o.pdf, |d| {
+        for p in &seen {
+            let Some(page) = d.page(p.page as i32) else { continue };
+            cr.save().ok();
+            cr.translate(p.at.0, p.at.1);
+            if printing { page.render_for_printing(cr) } else { page.render(cr) }
+            cr.restore().ok();
+        }
+    });
 }
 
 /// PDF-Hintergrund mit eingefügten Lücken: jedes Teilstück wird um die Summe der

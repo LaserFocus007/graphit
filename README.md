@@ -49,6 +49,7 @@ Graphit opens your existing Xournal++ notebooks and PDFs, keeps up with the pen 
 - Page sidebar with thumbnails for moving and deleting pages
 - Graph, ruled, lined, dotted and plain paper, and dark paper for late nights
 - Finds a background PDF again after you moved or renamed it
+- Translates a PDF into German at the press of a key (F7), set in the same places with the same layout; figures and formulas stay as they are. A page is translated once you stay on it for three seconds, and only once: afterwards it comes from the cache
 
 **Library**
 - Folder-based start page with recent notes and page previews
@@ -158,6 +159,7 @@ By hand instead: `irm https://claude.ai/install.ps1 | iex` and `claude auth logi
 | <kbd>F8</kbd> / <kbd>F9</kbd> | Reading pane / page sidebar |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Dark mode: paper and interface |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export as PDF |
+| <kbd>F7</kbd> | Translate the document, press again for the original |
 | <kbd>Esc</kbd> | Open or close the study companion |
 | Hold <kbd>Tab</kbd> | See through the companion window |
 | <kbd>←</kbd> <kbd>→</kbd> | Previous and next walkthrough card |

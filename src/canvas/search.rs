@@ -61,6 +61,40 @@ impl State {
 }
 
 impl Canvas {
+    /// PDF-Datei und PDF-Seitenindex hinter Seite `i`, falls sie einen PDF-Hintergrund hat.
+    pub fn pdf_page(&self, i: usize) -> Option<(std::path::PathBuf, usize)> {
+        let st = self.st();
+        let p = st.doc.pages.get(i)?.borrow();
+        Some((st.doc.page_pdf(&p)?, p.bg.pdf_index()))
+    }
+
+    /// Text der PDF-Seite hinter Seite `i` mit Zeichenpositionen.
+    pub fn pdf_text(&self, i: usize) -> Option<Arc<PageText>> {
+        self.st().page_text(i)
+    }
+
+    /// PDF-Hintergrund von Seite `i` neu zeichnen, etwa nach dem Umschalten der Übersetzung.
+    pub fn refresh_pdf(&self, i: usize) {
+        if let Some(p) = self.st().doc.pages.get(i) {
+            p.borrow_mut().bg_ver = next_version();
+        }
+        self.changed();
+    }
+
+    /// Alle Seiten neu zeichnen, hinter denen das PDF `pdf` liegt.
+    pub fn refresh_pdf_file(&self, pdf: &std::path::Path) {
+        {
+            let st = self.st();
+            for p in &st.doc.pages {
+                let mut p = p.borrow_mut();
+                if st.doc.page_pdf(&p).is_some_and(|f| f == pdf) {
+                    p.bg_ver = next_version();
+                }
+            }
+        }
+        self.changed();
+    }
+
     /// Einer Verknüpfung des PDFs folgen: Sprung im Dokument oder Webadresse im Browser.
     pub(super) fn follow_link(&self, target: crate::pdftext::LinkTarget) {
         use crate::pdftext::LinkTarget;

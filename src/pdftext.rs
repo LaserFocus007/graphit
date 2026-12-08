@@ -41,7 +41,7 @@ pub fn load(pdf: &Path, idx: usize) -> Option<PageText> {
 }
 
 impl PageText {
-    fn is_glyph(&self, i: usize) -> bool {
+    pub fn is_glyph(&self, i: usize) -> bool {
         !self.chars[i].is_whitespace() && self.rects[i].width() > 0.01
     }
 
@@ -246,4 +246,51 @@ unsafe fn dest_target(dest: *mut poppler::ffi::PopplerDest, doc: &poppler::Docum
         _ => None,
     };
     Some(LinkTarget::Page { page, y })
+}
+
+// ------------------------------------------------------------------------ Schrift
+
+/// Zusammenhängender Textabschnitt in einer Schrift: Zeichenbereich [start, end].
+#[derive(Clone, Debug)]
+pub struct FontRun {
+    pub start: usize,
+    pub end: usize,
+    pub font: String,
+    pub size: f64,
+    pub color: (f64, f64, f64),
+}
+
+/// Schrift, Größe und Farbe je Textabschnitt einer PDF-Seite, in der Zeichenzählung von `load`.
+pub fn load_fonts(pdf: &Path, idx: usize) -> Vec<FontRun> {
+    use std::ffi::CStr;
+    crate::render::with_pdf(pdf, |d| {
+        let Some(page) = d.page(idx as i32) else { return Vec::new() };
+        let mut out = Vec::new();
+        unsafe {
+            let p: *mut poppler::ffi::PopplerPage = page.to_glib_none().0;
+            let list = poppler::ffi::poppler_page_get_text_attributes(p);
+            let mut node = list;
+            while !node.is_null() {
+                let a = (*node).data as *const poppler::ffi::PopplerTextAttributes;
+                node = (*node).next;
+                if a.is_null() {
+                    continue;
+                }
+                let font = if (*a).font_name.is_null() { String::new() } else { CStr::from_ptr((*a).font_name).to_string_lossy().into_owned() };
+                let c = (*a).color;
+                out.push(FontRun {
+                    start: (*a).start_index.max(0) as usize,
+                    end: (*a).end_index.max(0) as usize,
+                    font,
+                    size: (*a).font_size,
+                    color: (c.red as f64 / 65535.0, c.green as f64 / 65535.0, c.blue as f64 / 65535.0),
+                });
+            }
+            if !list.is_null() {
+                poppler::ffi::poppler_page_free_text_attributes(list);
+            }
+        }
+        out
+    })
+    .unwrap_or_default()
 }
