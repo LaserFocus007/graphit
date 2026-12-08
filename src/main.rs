@@ -25,6 +25,7 @@ mod speech;
 mod sidebar;
 mod tiles;
 mod tools;
+mod translate;
 mod update;
 mod welcome;
 mod window;

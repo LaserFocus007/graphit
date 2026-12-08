@@ -149,7 +149,7 @@ pub fn parse_line(line: &str) -> Vec<Event> {
 
 // ------------------------------------------------------------------------ Claude Code starten
 
-fn claude_binary() -> PathBuf {
+pub(crate) fn claude_binary() -> PathBuf {
     glib::find_program_in_path("claude").unwrap_or_else(|| glib::home_dir().join(".local/bin/claude"))
 }
 

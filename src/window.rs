@@ -27,6 +27,7 @@ const CSS: &str = r#"
 }
 .fk-dock button { min-width: 34px; min-height: 34px; padding: 0; border-radius: 17px; }
 .fk-dock button.fk-tool:checked { background-color: alpha(@accent_bg_color, .22); color: @accent_color; }
+.fk-on { color: @accent_color; background-color: alpha(@accent_bg_color, .22); }
 .fk-textbar > contents { padding: 3px; border-radius: 12px; }
 .fk-textbar button { padding: 4px 10px; min-height: 30px; border-radius: 9px; }
 .fk-dock separator { margin: 6px 4px; }
@@ -167,6 +168,13 @@ button.fk-claude-option.fk-claude-wrong { background-color: alpha(#e0523f, .42);
 .fk-viewer-bar { padding: 2px 6px; border-bottom: 1px solid alpha(@window_fg_color, .1); }
 "#;
 
+/// Symbol für „Seite übersetzen“.
+const TRANSLATE_ICON: &str = "fk-translate-symbolic";
+/// Takt, in dem nach unübersetzten Seiten gesehen wird, und wie viele Takte man auf einer Seite
+/// bleiben muss, bevor sie übersetzt wird (3 Sekunden).
+const DWELL_TICK_MS: u64 = 500;
+const DWELL_TICKS: u32 = 6;
+
 pub struct Win {
     pub window: adw::ApplicationWindow,
     title: adw::WindowTitle,
@@ -176,6 +184,15 @@ pub struct Win {
     tool_buttons: RefCell<Vec<(Tool, gtk::ToggleButton)>>,
     /// Leiste über ausgewähltem PDF-Text
     text_bar: RefCell<Option<gtk::Popover>>,
+    /// Knopf „Seite übersetzen“ und ob gerade eine Übersetzung läuft
+    translate_btn: gtk::Button,
+    translating: Cell<bool>,
+    /// PDFs, für die die Übersetzung eingeschaltet ist
+    translate_on: RefCell<std::collections::HashSet<PathBuf>>,
+    /// Seiten, die sich nicht übersetzen ließen: nicht immer wieder versuchen
+    translate_failed: RefCell<std::collections::HashSet<(PathBuf, usize)>>,
+    /// unübersetzte Seite, auf der man gerade steht, und seit wie vielen Takten
+    dwell: RefCell<Option<((PathBuf, usize), u32)>>,
     color_buttons: RefCell<Vec<(usize, gtk::Button)>>,
     width_buttons: RefCell<Vec<gtk::Button>>,
     tabs: adw::TabView,
@@ -274,6 +291,10 @@ impl Win {
         dark_btn.set_tooltip_text(Some(crate::i18n::tl("Dunkles Papier (Strg+Umschalt+D)")));
         dark_btn.set_action_name(Some("win.dark-paper"));
         header.pack_end(&dark_btn);
+        let translate_btn = gtk::Button::from_icon_name(TRANSLATE_ICON);
+        translate_btn.set_tooltip_text(Some(crate::i18n::tl("Dokument übersetzen (F7)")));
+        translate_btn.set_action_name(Some("win.translate"));
+        header.pack_end(&translate_btn);
         let save_btn = gtk::Button::from_icon_name("document-save-symbolic");
         save_btn.set_tooltip_text(Some(crate::i18n::tl("Speichern (Strg+S)")));
         save_btn.set_action_name(Some("win.save"));
@@ -454,6 +475,11 @@ impl Win {
             dock,
             tool_buttons: RefCell::new(Vec::new()),
             text_bar: RefCell::new(None),
+            translate_btn,
+            translating: Cell::new(false),
+            translate_on: RefCell::default(),
+            translate_failed: RefCell::default(),
+            dwell: RefCell::default(),
             color_buttons: RefCell::new(Vec::new()),
             width_buttons: RefCell::new(Vec::new()),
             tabs,
@@ -1325,6 +1351,148 @@ impl Win {
         }
     }
 
+    /// Übersetzung für das ganze PDF der aktuellen Seite ein- oder ausschalten. Eingeschaltet
+    /// wird die aktuelle Seite sofort übersetzt; jede weitere erst, wenn man auf ihr verweilt
+    /// (`watch_translation`). Schon übersetzte Seiten kommen aus der Ablage.
+    fn toggle_translation(self: &Rc<Self>) {
+        let Some(v) = self.view() else { return };
+        let c = v.canvas.clone();
+        // die Seite, von der am meisten zu sehen ist
+        let page = c.st().visible_pages().first().copied().unwrap_or(0);
+        let Some((pdf, idx)) = c.pdf_page(page) else {
+            self.toast(crate::i18n::tl("Nur Seiten mit einem PDF lassen sich übersetzen"));
+            return;
+        };
+        if self.translate_on.borrow_mut().remove(&pdf) {
+            crate::render::clear_overlays(&pdf);
+            self.translate_failed.borrow_mut().retain(|k| k.0 != pdf);
+            self.dwell.replace(None);
+            c.refresh_pdf_file(&pdf);
+            self.update_translate_btn();
+            return;
+        }
+        self.translate_on.borrow_mut().insert(pdf.clone());
+        self.update_translate_btn();
+        if crate::render::overlay(&pdf, idx).is_none() {
+            match crate::translate::cached(&pdf, idx) {
+                Some(o) => {
+                    crate::render::set_overlay(&pdf, idx, Some(o));
+                    c.refresh_pdf(page);
+                }
+                None => self.translate_page(&c, page, true),
+            }
+        }
+    }
+
+    /// Seite im Hintergrund von Claude übersetzen lassen. `loud`: Der Nutzer hat es für diese
+    /// Seite verlangt und bekommt Meldungen; beim stillen Nachziehen bleibt eine Seite, die
+    /// sich nicht übersetzen lässt, einfach im Original.
+    fn translate_page(self: &Rc<Self>, c: &Canvas, page: usize, loud: bool) {
+        let Some((pdf, idx)) = c.pdf_page(page) else { return };
+        if self.translating.get() {
+            if loud {
+                self.toast(crate::i18n::tl("Eine Übersetzung läuft schon"));
+            }
+            return;
+        }
+        let job = match c.pdf_text(page).ok_or_else(|| crate::i18n::tl("Auf dieser Seite steht kein Text, der sich übersetzen lässt").to_string()).and_then(|t| crate::translate::prepare(&pdf, idx, &t)) {
+            Ok(job) => job,
+            Err(e) => {
+                self.translate_failed.borrow_mut().insert((pdf, idx));
+                if loud {
+                    self.toast(&e);
+                }
+                return;
+            }
+        };
+        self.translating.set(true);
+        self.update_translate_btn();
+        if loud {
+            self.toast(crate::i18n::tl("Seite wird übersetzt. Weitere Seiten folgen, wenn du 3 Sekunden auf ihnen bleibst"));
+        }
+        let (w, c) = (Rc::downgrade(self), c.clone());
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || crate::translate::run(job)).await;
+            let Some(w) = w.upgrade() else { return };
+            w.translating.set(false);
+            match result {
+                // inzwischen ausgeschaltet: Die Seite liegt in der Ablage, gezeigt wird das Original
+                Ok(Ok(o)) => {
+                    if w.translate_on.borrow().contains(&pdf) {
+                        crate::render::set_overlay(&pdf, idx, Some(o));
+                        c.refresh_pdf(page);
+                    }
+                }
+                Ok(Err(e)) => {
+                    w.translate_failed.borrow_mut().insert((pdf, idx));
+                    if loud {
+                        w.toast(&e);
+                    }
+                }
+                Err(_) => {
+                    w.translate_failed.borrow_mut().insert((pdf, idx));
+                    if loud {
+                        w.toast(crate::i18n::tl("Die Übersetzung ist fehlgeschlagen"));
+                    }
+                }
+            }
+            w.update_translate_btn();
+        });
+    }
+
+    /// Zweimal je Sekunde: Ist die Übersetzung für das PDF an, kommen die sichtbaren Seiten
+    /// sofort aus der Ablage. Fehlt dort eine, wird sie übersetzt, sobald man `DWELL_TICKS` lang
+    /// auf ihr geblieben ist (die größte zuerst): Durchblättern kostet so kein Kontingent.
+    fn watch_translation(self: &Rc<Self>) {
+        if self.translate_on.borrow().is_empty() {
+            return;
+        }
+        let Some(v) = self.view() else { return };
+        let c = v.canvas.clone();
+        let wanted = |p: usize| c.pdf_page(p).filter(|(pdf, idx)| self.translate_on.borrow().contains(pdf) && crate::render::overlay(pdf, *idx).is_none());
+        let mut missing = None;
+        let visible = c.st().visible_pages();
+        for p in visible {
+            let Some((pdf, idx)) = wanted(p) else { continue };
+            match crate::translate::cached(&pdf, idx) {
+                Some(o) => {
+                    crate::render::set_overlay(&pdf, idx, Some(o));
+                    c.refresh_pdf(p);
+                }
+                None if missing.is_none() && !self.translate_failed.borrow().contains(&(pdf.clone(), idx)) => missing = Some((p, (pdf, idx))),
+                None => {}
+            }
+        }
+        let Some((page, key)) = missing else {
+            self.dwell.replace(None);
+            return;
+        };
+        let ticks = match self.dwell.borrow().as_ref() {
+            Some((k, n)) if *k == key => n + 1,
+            _ => 1,
+        };
+        if ticks >= DWELL_TICKS && !self.translating.get() {
+            self.dwell.replace(None);
+            self.translate_page(&c, page, false);
+        } else {
+            self.dwell.replace(Some((key, ticks.min(DWELL_TICKS))));
+        }
+    }
+
+    /// Knopf zeigt, ob die Übersetzung für das PDF der aktuellen Seite an ist und ob gerade
+    /// übersetzt wird.
+    fn update_translate_btn(&self) {
+        let on = self.view().is_some_and(|v| {
+            let page = v.canvas.st().current_page();
+            v.canvas.pdf_page(page).is_some_and(|(pdf, _)| self.translate_on.borrow().contains(&pdf))
+        });
+        let icon = if self.translating.get() { "content-loading-symbolic" } else { TRANSLATE_ICON };
+        if self.translate_btn.icon_name().as_deref() != Some(icon) {
+            self.translate_btn.set_icon_name(icon);
+        }
+        if on { self.translate_btn.add_css_class("fk-on") } else { self.translate_btn.remove_css_class("fk-on") }
+    }
+
     /// Kleine Leiste über ausgewähltem PDF-Text, wie in einem PDF-Reader.
     fn show_text_bar(self: &Rc<Self>) {
         self.close_text_bar();
@@ -1406,6 +1574,7 @@ impl Win {
     /// Aktualisiert Titel, Dock-Zustand usw. nach Änderungen im aktiven Canvas.
     pub fn refresh(&self) {
         self.place_text_bar();
+        self.update_translate_btn();
         if self.stack.visible_child_name().as_deref() == Some("library") && self.current.borrow().is_none() {
             self.title.set_title("Graphit");
             self.title.set_subtitle(crate::i18n::tl("Bibliothek"));
@@ -1579,6 +1748,23 @@ impl Win {
             }
         });
         self.window.add_action(&dark);
+        let translate = gio::SimpleAction::new("translate", None);
+        let w = Rc::downgrade(self);
+        translate.connect_activate(move |_, _| {
+            if let Some(w) = w.upgrade() {
+                w.toggle_translation();
+            }
+        });
+        self.window.add_action(&translate);
+        app.set_accels_for_action("win.translate", &["F7"]);
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local(std::time::Duration::from_millis(DWELL_TICK_MS), move || match w.upgrade() {
+            Some(w) => {
+                w.watch_translation();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
 
         app.set_accels_for_action("win.new", &["<Control>n"]);
         app.set_accels_for_action("win.open", &["<Control>o"]);

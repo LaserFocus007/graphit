@@ -285,7 +285,7 @@ const UNICODE: &[(char, &str)] = &[
     ('∝', "\\propto"), ('∑', "\\sum"), ('∫', "\\int"), ('√', "\\sqrt{}"), ('−', "-"), ('×', "\\times"), ('·', "\\cdot"), ('±', "\\pm"), ('°', "^\\circ"),
 ];
 
-fn preamble() -> String {
+pub(crate) fn preamble() -> String {
     let mut d = String::from(PREAMBLE);
     for (c, tex) in UNICODE {
         d.push_str(&format!("\\DeclareUnicodeCharacter{{{:04X}}}{{\\ensuremath{{{tex}}}}}\n", *c as u32));
@@ -376,7 +376,7 @@ fn tex_document(items: &[(String, bool)], ink: &str) -> String {
     d
 }
 
-fn run_latex(dir: &Path, strict: bool) -> bool {
+pub(crate) fn run_latex(dir: &Path, strict: bool) -> bool {
     let child = Command::new("pdflatex")
         .args(["-interaction=nonstopmode", "-no-shell-escape"])
         .args(strict.then_some("-halt-on-error"))
@@ -410,11 +410,11 @@ struct Raw {
     dp: f64,
 }
 
-fn points(s: &str) -> Option<f64> {
+pub(crate) fn points(s: &str) -> Option<f64> {
     s.strip_suffix("pt")?.parse().ok()
 }
 
-fn work_dir() -> Option<PathBuf> {
+pub(crate) fn work_dir() -> Option<PathBuf> {
     static RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let d = glib::user_cache_dir().join("graphit").join("latex").join(format!("{}-{n}", std::process::id()));
